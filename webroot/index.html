@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>sys_logger 系统黑匣子</title>
+<style>
+:root{--bg:#000000;--card:#000000;--fg:#e8eaed;--mut:#9aa0a6;--acc:#ffffff;--line:#2a3038}
+@media (prefers-color-scheme: light){:root{--bg:#ffffff;--card:#ffffff;--fg:#1a1c1e;--mut:#5f6368;--acc:#0b8f4d;--line:#dfe3df}}
+html.light{--bg:#ffffff;--card:#ffffff;--fg:#1a1c1e;--mut:#5f6368;--acc:#000000;--line:#dfe3df}
+html.dark{--bg:#000000;--card:#000000;--fg:#e8eaed;--mut:#9aa0a6;--acc:#ffffff;--line:#2a3038}
+*{box-sizing:border-box;margin:0;padding:0}
+@font-face{font-family:'Geist Mono';src:url('fonts/GeistMono-var.woff2') format('woff2-variations');font-weight:100 900;font-style:normal;font-display:swap}
+body{background:var(--bg);color:var(--fg);font-family:'Geist Mono',system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;padding:16px 14px 24px;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:0}
+.brandbar{height:3px;margin:-16px -14px 0;background:linear-gradient(90deg,#a855f7 0%,#ef4444 35%,#f97316 65%,#22d3ee 100%)}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:18px 2px 14px}
+.tb-left{display:flex;flex-direction:column;gap:3px;min-width:0}
+.topbar h1{font-size:17px;font-weight:700}
+.topbar h1.wordmark{letter-spacing:.3em;font-size:19px;white-space:nowrap}
+.topbar .sub{font-size:11px;color:var(--mut)}
+.tb-btn{padding:7px 12px;border:1px solid var(--fg);color:var(--bg);background:var(--fg);font-size:12px;cursor:pointer;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.tb-btn .ic-moon{display:none}
+html.light .tb-btn .ic-sun{display:none}
+html.light .tb-btn .ic-moon{display:inline}
+::view-transition-old(root){animation:none}
+@keyframes ksu-theme-reveal{
+  from{clip-path:circle(0px at var(--tx) var(--ty))}
+  to{clip-path:circle(var(--tr) at var(--tx) var(--ty))}
+}
+html.revealing::view-transition-new(root){animation:ksu-theme-reveal 480ms cubic-bezier(.4,0,.2,1) both}
+.warn{background:transparent;border:none;padding:0 2px 10px;font-size:13px;color:#ff5252}
+.sec{border-bottom:1px solid var(--line)}
+.sec-h{display:flex;align-items:center;gap:11px;padding:17px 2px;cursor:pointer;user-select:none}
+.sec-bar{width:3px;height:17px;border-radius:2px;flex:none}
+.sec-h h2{font-size:14px;font-weight:600;flex:1;letter-spacing:.02em}
+.sec-chev{flex:none;color:var(--mut);transition:transform .28s cubic-bezier(.4,0,.2,1)}
+.sec.open .sec-chev{transform:rotate(90deg)}
+.sec-b{overflow:hidden;max-height:0;transition:max-height .32s cubic-bezier(.4,0,.2,1)}
+.sec.open .sec-b{max-height:6000px}
+.sec-inner{padding:2px 2px 20px;display:flex;flex-direction:column;gap:14px}
+.runline{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.dot{width:10px;height:10px;border-radius:50%;background:#666;flex:none}
+.dot.on{background:var(--fg)}
+.dot.off{background:#e57373}
+.meta{font-size:11px;color:var(--mut);margin-top:6px;line-height:1.6}
+.big{font-size:34px;font-weight:700;line-height:1.1}
+.big small{font-size:13px;font-weight:600;color:var(--mut);margin-left:4px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px}
+.cell label{display:block;font-size:11px;color:var(--mut);margin-bottom:2px}
+.cell b{font-size:14px;font-weight:600;white-space:nowrap}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap}
+.btnrow button{flex:1;min-width:96px;padding:11px 0;border:1px solid currentColor;background:transparent;color:var(--fg);font-size:13px;cursor:pointer}
+.btnrow button:active{transform:scale(.98)}
+.btnrow .danger{border-color:#e57373;color:#e57373}
+.btnrow .primary{background:var(--fg);border-color:var(--fg);color:var(--bg);font-weight:700}
+pre{background:rgba(128,128,128,.14);border:none;padding:10px;font-size:10.5px;line-height:1.5;max-height:42vh;overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:'Geist Mono',ui-monospace,Consolas,monospace}
+.msg{min-height:18px;font-size:12px;margin-top:10px;line-height:1.5;word-break:break-all}
+.hint{font-size:11px;color:var(--mut);line-height:1.7}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border:1px solid var(--line);font-size:12px;cursor:pointer}
+.chip input{accent-color:var(--acc);width:14px;height:14px}
+.chip.on{border-color:var(--fg)}
+button.chip{background:transparent;color:var(--fg);font-family:inherit}
+.swrow{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:5px;padding:10px 12px}
+.swlab{font-size:13px;font-weight:600}
+.swsub{font-size:11px;color:var(--mut);margin-top:2px}
+.switch{position:relative;width:46px;height:26px;flex:none;cursor:pointer;display:inline-block}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch .tr{position:absolute;inset:0;border:1px solid var(--fg);border-radius:13px;transition:background .2s}
+.switch .kn{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--fg);transition:left .2s,background .2s}
+.switch input:checked+.tr{background:var(--fg)}
+.switch input:checked+.tr .kn{left:23px;background:var(--bg)}
+.frow{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.frow label{font-size:12px;color:var(--mut)}
+input[type=number],input[type=text]{padding:6px;border:1px solid var(--line);background:transparent;color:var(--fg);font-size:14px;width:70px;font-family:inherit}
+input[type=number],input[type=radio],input[type=checkbox]{accent-color:var(--acc)}
+canvas.spark{width:100%;height:46px;display:block}
+.spk-lab{font-size:11px;color:var(--mut);margin:8px 0 2px}
+.jrow{border-bottom:1px solid var(--line)}
+.jrow summary{display:flex;align-items:center;gap:8px;padding:8px 2px;cursor:pointer;list-style:none;font-size:11.5px}
+.jrow summary::-webkit-details-marker{display:none}
+.jt{color:var(--mut);flex:none}
+.jb{flex:none;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;color:#000}
+.jb-fast{background:#22d3ee}
+.jb-med{background:#f97316}
+.jb-ev{background:#a855f7;color:#fff}
+.js{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jrow pre{margin:0 0 8px}
+.evrow{display:flex;gap:8px;align-items:baseline;padding:6px 2px;border-bottom:1px solid var(--line);font-size:11.5px}
+.evrow .jt{flex:none}
+.evrow .ev-k{flex:none;font-weight:700;color:#a855f7}
+.evrow .ev-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+footer{font-size:11px;color:var(--mut);text-align:center;line-height:1.7;padding:16px 8px 0}
+button.pressed{transform:scale(.94);filter:brightness(.85)}
+button[disabled]{opacity:.55;cursor:default}
+button,.chip,pre,input{border-radius:5px !important}
+</style>
+</head>
+<body>
+<div class="brandbar"></div>
+<div class="wrap">
+  <div class="topbar">
+    <div class="tb-left">
+      <h1 class="wordmark">SYS LOGGER</h1>
+      <span class="sub">系统黑匣子 · 小米13Pro · KernelSU 模块 v1.0</span>
+    </div>
+    <button id="themeBtn" class="tb-btn" aria-label="切换主题">
+      <svg class="ic-sun" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><line x1="8" y1="0.8" x2="8" y2="2.6"/><line x1="8" y1="13.4" x2="8" y2="15.2"/><line x1="0.8" y1="8" x2="2.6" y2="8"/><line x1="13.4" y1="8" x2="15.2" y2="8"/><line x1="2.9" y1="2.9" x2="4.2" y2="4.2"/><line x1="11.8" y1="11.8" x2="13.1" y2="13.1"/><line x1="2.9" y1="13.1" x2="4.2" y2="11.8"/><line x1="11.8" y1="4.2" x2="13.1" y2="2.9"/></g></svg>
+      <svg class="ic-moon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M13.5 9.8A6 6 0 0 1 6.2 2.5 6 6 0 1 0 13.5 9.8Z"/></svg>
+    </button>
+  </div>
+
+  <div id="bridgeWarn" class="warn" hidden>未检测到 KernelSU 桥接（ksu）。请在 KernelSU 管理器的「模块」页点击本模块的界面按钮打开此页面。</div>
+
+  <!-- ============ 黑匣子 ============ -->
+  <div class="sec" id="secBlackbox">
+    <div class="sec-h" data-sec="blackbox">
+      <span class="sec-bar" style="background:#22d3ee"></span>
+      <h2>黑匣子</h2>
+      <svg class="sec-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="sec-b"><div class="sec-inner">
+      <div class="swrow">
+        <div>
+          <div class="swlab">记录开关</div>
+          <div class="swsub" id="swSub">检测中…</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="recSw" checked><span class="tr"><span class="kn"></span></span></label>
+      </div>
+      <div>
+        <div class="runline"><span class="dot" id="bbDot"></span><span id="bbRun">检测中…</span></div>
+        <div class="meta" id="bbMeta">--</div>
+      </div>
+      <div>
+        <div class="frow" style="justify-content:space-between;margin:0 0 6px">
+          <div class="meta" style="margin:0">采样模块（快档 cpu/mem/gpu/therm/batt · 中档其余）</div>
+          <button id="selAllBtn" type="button" class="chip">全选 / 全不选</button>
+        </div>
+        <div class="chips" id="modChips">
+          <label class="chip"><input type="checkbox" data-mod="cpu"> cpu</label>
+          <label class="chip"><input type="checkbox" data-mod="mem"> mem</label>
+          <label class="chip"><input type="checkbox" data-mod="gpu"> gpu</label>
+          <label class="chip"><input type="checkbox" data-mod="therm"> therm</label>
+          <label class="chip"><input type="checkbox" data-mod="batt"> batt</label>
+          <label class="chip"><input type="checkbox" data-mod="wake"> wake</label>
+          <label class="chip"><input type="checkbox" data-mod="rot"> rot</label>
+          <label class="chip"><input type="checkbox" data-mod="focus"> focus</label>
+          <label class="chip"><input type="checkbox" data-mod="wifi"> wifi</label>
+          <label class="chip"><input type="checkbox" data-mod="cell"> cell</label>
+          <label class="chip"><input type="checkbox" data-mod="light"> light</label>
+        </div>
+        <div class="meta" style="margin:10px 0 6px">事件</div>
+        <div class="chips" id="evChips">
+          <label class="chip"><input type="checkbox" data-ev="boot"> boot</label>
+          <label class="chip"><input type="checkbox" data-ev="focus"> focus 切换</label>
+          <label class="chip"><input type="checkbox" data-ev="dropbox"> dropbox 崩溃·ANR</label>
+        </div>
+      </div>
+      <div class="frow">
+        <label>快档 <input type="number" id="bbFastIn" min="1" max="3600"> s</label>
+        <label>中档 <input type="number" id="bbMedIn" min="5" max="3600"> s</label>
+        <label>轮转 <input type="number" id="bbMbIn" min="1" max="256"> MB</label>
+        <label>保留 <input type="number" id="bbKeepIn" min="1" max="10"> 份</label>
+      </div>
+      <div class="btnrow">
+        <button id="saveBbBtn" class="primary">保存配置</button>
+        <button id="reloadBbBtn">重载配置</button>
+        <button id="clearBbBtn" class="danger">清空 JSONL</button>
+        <button id="clearLogBtn">清空电池日志</button>
+      </div>
+      <div class="msg" id="bbMsg"></div>
+      <div>
+        <div class="meta" style="margin:0 0 6px">blackbox.jsonl 尾部（点行展开原始 JSON）</div>
+        <div id="bbRows"></div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ============ CPU ============ -->
+  <div class="sec" id="secCpu">
+    <div class="sec-h" data-sec="cpu">
+      <span class="sec-bar" style="background:#ef4444"></span>
+      <h2>CPU</h2>
+      <svg class="sec-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="sec-b"><div class="sec-inner">
+      <div>
+        <div class="big"><span id="cpuPct">--</span><small>% 占用</small></div>
+        <div class="meta" id="cpuLoad">loadavg --</div>
+        <div class="meta" id="cpuSoc" style="margin-top:2px">型号读取中…</div>
+      </div>
+      <div>
+        <div class="spk-lab">占用历史（黑匣子快档 · 最近 60 点）</div>
+        <canvas class="spark" id="sparkCpu"></canvas>
+      </div>
+      <div class="hint">源: /proc/stat 差分 + /proc/loadavg；实时值由本页 1 秒双采样。</div>
+    </div></div>
+  </div>
+
+  <!-- ============ GPU ============ -->
+  <div class="sec" id="secGpu">
+    <div class="sec-h" data-sec="gpu">
+      <span class="sec-bar" style="background:#4ade80"></span>
+      <h2>GPU</h2>
+      <svg class="sec-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="sec-b"><div class="sec-inner">
+      <div>
+        <div class="big"><span id="gpuBusy">--</span><small>% 占用</small></div>
+        <div class="meta" id="gpuMhz">-- MHz</div>
+        <div class="meta" id="gpuModel" style="margin-top:2px;white-space:pre-line">型号读取中…</div>
+      </div>
+      <div>
+        <div class="spk-lab">占用历史（最近 60 点）</div>
+        <canvas class="spark" id="sparkGpu"></canvas>
+      </div>
+      <div class="hint">源: /sys/class/kgsl/kgsl-3d0（gpu_busy_percentage / gpuclk）。</div>
+    </div></div>
+  </div>
+
+  <!-- ============ 电池 ============ -->
+  <div class="sec" id="secBatt">
+    <div class="sec-h" data-sec="batt">
+      <span class="sec-bar" style="background:#f97316"></span>
+      <h2>电池</h2>
+      <svg class="sec-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="sec-b"><div class="sec-inner">
+      <div class="grid">
+        <div class="cell"><label>电量</label><b id="sCap">--</b></div>
+        <div class="cell"><label>温度</label><b id="sTemp">--</b></div>
+        <div class="cell"><label>充电电流</label><b id="sIbat">--</b></div>
+        <div class="cell"><label>电池电压</label><b id="sVbat">--</b></div>
+        <div class="cell"><label>charge_type</label><b id="sCtype">--</b></div>
+        <div class="cell"><label>FCC</label><b id="sFcc">--</b></div>
+        <div class="cell"><label>ccl 档位</label><b id="sCcl">--</b></div>
+        <div class="cell"><label>USB 电压</label><b id="sUv">--</b></div>
+        <div class="cell"><label>USB 电流</label><b id="sUi">--</b></div>
+        <div class="cell"><label>usb type</label><b id="sUt">--</b></div>
+        <div class="cell"><label>real_type</label><b id="sRt">--</b></div>
+        <div class="cell"><label>fastchg_mode</label><b id="sFcm">--</b></div>
+      </div>
+      <div>
+        <div class="spk-lab">电量历史（%）</div>
+        <canvas class="spark" id="sparkCap"></canvas>
+        <div class="spk-lab">充电电流历史（mA，负=放电）</div>
+        <canvas class="spark" id="sparkIbat"></canvas>
+      </div>
+      <div class="hint">数据源: 黑匣子快档 JSONL（唯一真源）· 记录开关在黑匣子栏；电池日志 /data/adb/charge_logger.log 仍后台轮转兼容旧工具。</div>
+    </div></div>
+  </div>
+
+  <!-- ============ 软件 Debug ============ -->
+  <div class="sec" id="secDebug">
+    <div class="sec-h" data-sec="debug">
+      <span class="sec-bar" style="background:#a855f7"></span>
+      <h2>软件 Debug</h2>
+      <svg class="sec-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="sec-b"><div class="sec-inner">
+      <div>
+        <div class="meta" style="margin:0 0 4px">当前前台窗口</div>
+        <div class="runline" style="font-size:13px"><span id="curFocus">--</span></div>
+      </div>
+      <div>
+        <div class="meta" style="margin:0 0 4px">事件流（黑匣子 ev 行 · 最近 15 条）</div>
+        <div id="evList"></div>
+      </div>
+      <div>
+        <div class="meta" style="margin:0 0 4px">dropbox 尾部（系统崩溃/ANR/WTF 台账）</div>
+        <pre id="dbTail">--</pre>
+      </div>
+      <div class="hint">崩溃/ANR 全量捕获走黑匣子 dropbox 事件（JSONL ev=db 行）；此处为实时 glance。</div>
+    </div></div>
+  </div>
+
+  <!-- ============ 信号 ============ -->
+  <div class="sec" id="secSignal">
+    <div class="sec-h" data-sec="signal">
+      <span class="sec-bar" style="background:#eab308"></span>
+      <h2>信号</h2>
+      <svg class="sec-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="sec-b"><div class="sec-inner">
+      <div>
+        <div class="big"><span id="wifiRssi">--</span><small>dBm WiFi</small></div>
+        <div class="meta" id="wifiMeta">--</div>
+      </div>
+      <div>
+        <div class="spk-lab">RSSI 历史（中档 · 最近 40 点）</div>
+        <canvas class="spark" id="sparkRssi"></canvas>
+      </div>
+      <div class="grid">
+        <div class="cell"><label>链路速率</label><b id="wifiMb">--</b></div>
+        <div class="cell"><label>频段</label><b id="wifiFr">--</b></div>
+        <div class="cell"><label>重传包</label><b id="wifiRetr">--</b></div>
+      </div>
+      <div>
+        <div class="meta" style="margin:0 0 4px">蜂窝（无卡时 invalid · SIM 迁至 13P 后见真值）</div>
+        <pre id="cellRaw">--</pre>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ============ 告警 ============ -->
+  <div class="sec" id="secAlert">
+    <div class="sec-h" data-sec="alert">
+      <span class="sec-bar" style="background:#fb7185"></span>
+      <h2>电量告警</h2>
+      <svg class="sec-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="sec-b"><div class="sec-inner">
+      <div class="hint">越限一次性提醒（锁存需手动重置）</div>
+      <div class="frow">
+        <label>放电 ≤ <input type="number" id="belowIn" min="0" max="100" placeholder="25"> % 时提醒</label>
+        <label>充电 ≥ <input type="number" id="aboveIn" min="0" max="100" placeholder="50"> % 时提醒</label>
+      </div>
+      <div class="chips" style="font-size:12px;color:var(--mut)">
+        <label class="chip"><input type="radio" name="amode" value="gentle" checked> 温和: 亮屏+通知</label>
+        <label class="chip"><input type="radio" name="amode" value="full"> 全开: +播放器声音(实验)</label>
+        <label class="chip"><input type="radio" name="amode" value="silent"> 安静: 仅亮屏</label>
+      </div>
+      <div class="btnrow">
+        <button id="saveAlertBtn" class="primary">保存阈值</button>
+        <button id="resetLatchBtn">重置锁存</button>
+        <button id="testAlertBtn">通道自测</button>
+      </div>
+      <div class="meta" id="alertStat">--</div>
+      <div class="msg" id="alertMsg"></div>
+    </div></div>
+  </div>
+
+  <!-- ============ 通用 ============ -->
+  <div class="sec" id="secAbout">
+    <div class="sec-h" data-sec="about">
+      <span class="sec-bar" style="background:#9aa0a6"></span>
+      <h2>通用</h2>
+      <svg class="sec-chev" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="sec-b"><div class="sec-inner">
+      <div class="hint">
+        sys_logger v1.0 · 模块 ID charge_logger<br>
+        署名: buliugu-labs × Qwen4-35B<br>
+        电池日志 /data/adb/charge_logger.log（1MB 轮转）<br>
+        黑匣子 /data/adb/blackbox.jsonl（+ .1~.3 轮转）<br>
+        配置 /data/adb/modules/charge_logger/{alert.conf, blackbox.conf}<br>
+        导出: adb pull /data/adb/blackbox.jsonl
+      </div>
+      <div class="hint">快档纯 sysfs/proc 零 dumpsys；中档 dumpsys 系；事件档 boot/前台/dropbox。v1.4 告警与日志原样保留。</div>
+    </div></div>
+  </div>
+
+  <footer>快档 5s / 中档 30s 采样（wake_lock 防打盹）；折叠状态与主题本机记忆。<br>告警通道现实: 亮屏=可靠 · 通知=碰运气 · 声音=播放器代播(实验)。<br>需求灵魂与验收: buliugu-labs · 双手与键盘: Qwen4-35B。</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var LOGF = '/data/adb/charge_logger.log';
+  var BBF = '/data/adb/blackbox.jsonl';
+  var MOD = '/data/adb/modules/charge_logger';
+  var $ = function (id) { return document.getElementById(id); };
+  var cbi = 0;
+  var NO_BRIDGE = (typeof ksu === 'undefined');
+
+  function kexec(cmd) {
+    return new Promise(function (resolve, reject) {
+      if (typeof ksu === 'undefined') { reject(new Error('ksu bridge unavailable')); return; }
+      var name = '__kcb' + (++cbi);
+      window[name] = function (errno, stdout, stderr) {
+        delete window[name];
+        resolve({ errno: errno, stdout: stdout || '', stderr: stderr || '' });
+      };
+      try { ksu.exec(cmd, JSON.stringify({}), name); }
+      catch (e) { delete window[name]; reject(e); }
+    });
+  }
+  function toast(t) { try { ksu.toast(t); } catch (e) {} }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  /* ---- 折叠 section ---- */
+  var secState = {};
+  try { secState = JSON.parse(localStorage.getItem('secOpen') || '{}'); } catch (e) { secState = {}; }
+  function saveSecState() { try { localStorage.setItem('secOpen', JSON.stringify(secState)); } catch (e) {} }
+  function applySec(name, open) {
+    var el = document.querySelector('.sec-h[data-sec="' + name + '"]').parentNode;
+    el.classList.toggle('open', open);
+    secState[name] = open;
+  }
+  document.querySelectorAll('.sec-h').forEach(function (h) {
+    var name = h.getAttribute('data-sec');
+    applySec(name, secState[name] === undefined ? name === 'blackbox' : !!secState[name]);
+    h.addEventListener('click', function () {
+      var open = !h.parentNode.classList.contains('open');
+      applySec(name, open);
+      saveSecState();
+    });
+  });
+
+  /* ---- 火花线 ---- */
+  function spark(id, vals, color) {
+    var cv = $(id);
+    if (!cv) return;
+    var dpr = window.devicePixelRatio || 1;
+    var w = cv.clientWidth || 300, h = cv.clientHeight || 46;
+    cv.width = w * dpr; cv.height = h * dpr;
+    var c = cv.getContext('2d');
+    c.scale(dpr, dpr);
+    c.clearRect(0, 0, w, h);
+    if (!vals || vals.length < 2) {
+      c.fillStyle = '#9aa0a6';
+      c.font = '10px monospace';
+      c.fillText('采集中…', 4, 16);
+      return;
+    }
+    var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+    if (mx - mn < 1e-9) { mn -= 1; mx += 1; }
+    c.strokeStyle = color;
+    c.lineWidth = 1.5;
+    c.beginPath();
+    for (var i = 0; i < vals.length; i++) {
+      var x = i / (vals.length - 1) * (w - 4) + 2;
+      var y = h - 4 - ((vals[i] - mn) / (mx - mn)) * (h - 8);
+      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+    }
+    c.stroke();
+    var ly = h - 4 - ((vals[vals.length - 1] - mn) / (mx - mn)) * (h - 8);
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(w - 3, ly, 2.2, 0, 7);
+    c.fill();
+  }
+
+  /* ---- 设备身份 (一次性: SOC/核簇/GPU 型号/GLES 渲染串) ---- */
+  var idTried = 0;
+  function loadIdentity() {
+    var cmd = 'echo IDBEGIN;' +
+      ' echo "SOC=$(getprop ro.soc.model)|$(getprop ro.board.platform)|$(getprop ro.product.model)";' +
+      ' echo "GPU=$(cat /sys/class/kgsl/kgsl-3d0/gpu_model 2>/dev/null)|$(cat /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null)";' +
+      ' fl=""; for c in /sys/devices/system/cpu/cpu[0-9]*; do read -r f <"$c/cpufreq/cpuinfo_max_freq" 2>/dev/null && fl="$fl $f"; done; echo "FL=$fl";' +
+      " echo \"SF=$(dumpsys SurfaceFlinger 2>/dev/null | grep -m1 'GLES:' | cut -c1-96)\";" +
+      ' echo IDEND';
+    kexec(cmd).then(function (r) {
+      var kv = {};
+      var a = (r.stdout || '').indexOf('IDBEGIN\n'), b = r.stdout.indexOf('IDEND');
+      if (a >= 0 && b > a) {
+        r.stdout.slice(a + 8, b).split('\n').forEach(function (ln) {
+          var i = ln.indexOf('=');
+          if (i > 0) kv[ln.slice(0, i)] = ln.slice(i + 1);
+        });
+      }
+      var soc = (kv.SOC || '').split('|');
+      if (soc[0]) {
+        var cl = {};
+        (kv.FL || '').split(/\s+/).forEach(function (f) { if (f) cl[f] = (cl[f] || 0) + 1; });
+        var parts = [];
+        Object.keys(cl).sort(function (x, y) { return y - x; }).forEach(function (f) {
+          parts.push(cl[f] + '×' + (f / 1e9).toFixed(1) + 'G');
+        });
+        var nc = (kv.FL || '').trim() ? (kv.FL || '').trim().split(/\s+/).length : 0;
+        $('cpuSoc').textContent = soc[0] + ' · ' + soc[1] + ' · ' + nc + ' 核' +
+          (parts.length ? ' · ' + parts.join(' + ') : '') + (soc[2] ? ' · ' + soc[2] : '');
+      }
+      var gp = (kv.GPU || '').split('|');
+      if (gp[0]) {
+        var nm = gp[0].replace(/([a-zA-Z])(\d)/, '$1 $2');
+        var mx = parseInt(gp[1], 10);
+        $('gpuModel').textContent = nm + (isFinite(mx) && mx > 0 ? ' · max ' + Math.round(mx / 1e6) + ' MHz' : '') + (kv.SF ? '\n' + kv.SF : '');
+      }
+      if ((!soc[0] || !gp[0]) && idTried < 2) { idTried++; setTimeout(loadIdentity, 4000); }
+    }).catch(function () { if (idTried < 2) { idTried++; setTimeout(loadIdentity, 4000); } });
+  }
+
+  /* ---- 主刷新 ---- */
+  var bbInitDone = false;
+  function refresh() {
+    var cmd = 'L=' + LOGF + '; B=' + BBF + '; M=' + MOD + '; NOW=$(date +%s); MT=$(stat -c %Y $L 2>/dev/null); [ -z "$MT" ] && MT=$NOW;' +
+      ' echo AGE=$((NOW-MT));' +
+      " echo PID=$(pgrep -f '[c]harge_logger/service.sh' | head -1);" +
+      ' echo STOPF=$([ -e $M/stop ] && echo 1 || echo 0);' +
+      ' echo SIZE=$(wc -c < $L 2>/dev/null);' +
+      ' echo LINES=$(wc -l < $L 2>/dev/null);' +
+      " echo CFG=$(tr '\\n' ';' < $M/alert.conf 2>/dev/null);" +
+      ' echo LATCH=$( [ -e $M/.latched_below ] && echo B || echo - )$( [ -e $M/.latched_above ] && echo A || echo - );' +
+      ' echo BBSIZE=$(wc -c < $B 2>/dev/null);' +
+      ' echo BBLINES=$(wc -l < $B 2>/dev/null);' +
+      " echo BBCONF=$(tr '\\n' ';' < $M/blackbox.conf 2>/dev/null);" +
+      ' echo LIVBEGIN;' +
+      ' read -r _cu u n s i w q sq st rest < /proc/stat; T1=$((u+n+s+i+w+q+sq+st)); I1=$((i+w));' +
+      ' sleep 1;' +
+      ' read -r _cu2 u2 n2 s2 i2 w2 q2 sq2 st2 rest2 < /proc/stat; T2=$((u2+n2+s2+i2+w2+q2+sq2+st2)); I2=$((i2+w2));' +
+      ' DT=$((T2-T1)); DI=$((I2-I1));' +
+      ' if [ $DT -gt 0 ] && [ $DI -ge 0 ]; then awk -v d=$DI -v t=$DT \'BEGIN{printf "%.1f",100*(1-d/t)}\'; else echo -1; fi;' +
+      ' read -r LA1 LA2 LA3 rest < /proc/loadavg; echo LOAD=$LA1,$LA2,$LA3;' +
+      ' read -r GB rest < /sys/class/kgsl/kgsl-3d0/gpu_busy_percentage 2>/dev/null;' +
+      ' read -r GC rest < /sys/class/kgsl/kgsl-3d0/gpuclk 2>/dev/null;' +
+      ' echo GPU=$GB,$((GC/1000000));' +
+      ' WRSSI=""; WMB=""; WFR=""; WRETR=""; WSSID="";' +
+      ' ws=$(cmd wifi status 2>/dev/null);' +
+      ' case "$ws" in *"Wifi is connected"*)' +
+      " WRSSI=$(printf '%s' \"$ws\" | grep -m1 'RSSI:' | sed -E 's/.*RSSI: (-?[0-9]+).*/\\1/');" +
+      " WMB=$(printf '%s' \"$ws\" | grep -m1 'Link speed:' | sed -E 's/.*Link speed: ([0-9]+).*/\\1/');" +
+      " WFR=$(printf '%s' \"$ws\" | grep -m1 'Frequency:' | sed -E 's/.*Frequency: ([0-9]+).*/\\1/');" +
+      " WRETR=$(printf '%s' \"$ws\" | grep -m1 'retriedTxPackets:' | sed -E 's/.*retriedTxPackets: ([0-9]+).*/\\1/');" +
+      ' WSSID=$(printf \'%s\' "$ws" | grep -m1 -oE \'SSID: "[^"]*"\' | sed \'s/^SSID: "//; s/"$//\');; esac;' +
+      ' echo "WIFI=$WRSSI|$WMB|$WFR|$WRETR|$WSSID";' +
+      ' CR=$(timeout 5 dumpsys telephony.registry 2>/dev/null | grep -m1 \'mSignalStrength=\' | cut -c1-160);' +
+      ' echo CELL=$CR;' +
+      ' FC=$(timeout 5 dumpsys window 2>/dev/null | grep -m1 \'mCurrentFocus=\' | grep -oE \'u0 [^} ]+\' | cut -d\' \' -f2);' +
+      ' echo FOC=$FC;' +
+      ' echo LIVEND;' +
+      ' echo DBBEGIN;' +
+      ' timeout 5 dumpsys dropbox 2>/dev/null | grep -E \'^20[0-9][0-9]-\' | tail -6;' +
+      ' echo DBEND;' +
+      ' echo BBTAIL_BEGIN;' +
+      ' tail -n 60 $B 2>/dev/null;' +
+      ' echo BBTAIL_END';
+    kexec(cmd).then(function (r) {
+      if (r.errno !== 0) { $('bbRun').textContent = '读取失败: ' + (r.stderr || r.errno); return; }
+      var out = r.stdout;
+      var iL0 = out.indexOf('LIVBEGIN\n'), iL1 = out.indexOf('LIVEND');
+      var iD0 = out.indexOf('DBBEGIN\n'), iD1 = out.indexOf('DBEND');
+      var i2 = out.indexOf('BBTAIL_BEGIN\n');
+      var head = (iL0 >= 0) ? out.slice(0, iL0) : out;
+      var kv = {};
+      head.split('\n').forEach(function (line) {
+        var i = line.indexOf('=');
+        if (i > 0) kv[line.slice(0, i)] = line.slice(i + 1);
+      });
+      var liv = (iL0 >= 0 && iL1 > iL0) ? out.slice(iL0 + 9, iL1) : '';
+      liv.split('\n').forEach(function (line) {
+        var i = line.indexOf('=');
+        if (i > 0) kv[line.slice(0, i)] = line.slice(i + 1);
+      });
+      var db = (iD0 >= 0 && iD1 > iD0) ? out.slice(iD0 + 8, iD1).replace('DBEND', '').replace(/\n+$/, '') : '';
+      var bbTail = (i2 >= 0) ? out.slice(i2 + 13, out.indexOf('BBTAIL_END') > i2 ? out.indexOf('BBTAIL_END') : out.length) : '';
+      bbTail = bbTail.replace('BBTAIL_END', '').replace(/\n+$/, '');
+      $('dbTail').textContent = db || '(无 dropbox 条目)';
+
+      var age = parseInt(kv.AGE, 10);
+      var pid = (kv.PID || '').trim();
+      var stopf = kv.STOPF === '1';
+      var size = parseInt(kv.SIZE, 10) || 0;
+      var lines = parseInt(kv.LINES, 10) || 0;
+      var running = !!pid && isFinite(age) && age <= 12 && !stopf;
+      $('bbDot').className = 'dot ' + (running ? 'on' : 'off');
+      $('bbRun').textContent = (kv.BBCONF || '').indexOf('BB=0') >= 0 ? '黑匣子已关（BB=0）'
+        : running ? '记录中 · PID ' + pid : '服务未运行';
+      var swEl = $('recSw');
+      if (swEl.checked !== !stopf) swEl.checked = !stopf;
+      $('swSub').textContent = stopf ? '已停止（stop 文件存在）' : running ? '记录中 · JSONL + 电池日志' : '服务未运行';
+      var bbsize = parseInt(kv.BBSIZE, 10) || 0;
+      var bblines = parseInt(kv.BBLINES, 10) || 0;
+      var bbc = {};
+      (kv.BBCONF || '').split(';').forEach(function (pair) {
+        var i = pair.indexOf('=');
+        if (i > 0) bbc[pair.slice(0, i)] = pair.slice(i + 1);
+      });
+      $('bbMeta').textContent = 'JSONL ' + (bbsize / 1024).toFixed(1) + ' KB · ' + bblines + ' 行 · 快档 ' + (bbc.BB_FAST || '?') + 's · 中档 ' + (bbc.BB_MED || '?') + 's · 轮转 ' + (bbc.BB_MB || '?') + 'MB×' + (bbc.BB_KEEP || '?') + ' · 日志 ' + (size / 1024).toFixed(1) + 'KB/' + lines + '行';
+      if (!bbInitDone) { bbInitDone = true; fillBbConf(bbc); }
+
+      // 实时 CPU/GPU
+      var cp = parseFloat(kv.CPU);
+      $('cpuPct').textContent = isFinite(cp) && cp >= 0 ? cp.toFixed(1) : '--';
+      $('cpuLoad').textContent = 'loadavg ' + (kv.LOAD || '--');
+      var gp = (kv.GPU || '').split(',');
+      $('gpuBusy').textContent = gp[0] !== '' ? gp[0] : '--';
+      $('gpuMhz').textContent = (gp[1] !== '' ? gp[1] : '--') + ' MHz · kgsl';
+
+      // 实时信号
+      var wf = (kv.WIFI || '').split('|');
+      $('wifiRssi').textContent = wf[0] !== '' && wf[0] !== undefined ? wf[0] : '--';
+      $('wifiMeta').textContent = wf[4] ? ('SSID: ' + wf[4]) : 'WiFi 未连接';
+      $('wifiMb').textContent = wf[1] ? wf[1] + ' Mbps' : '--';
+      $('wifiFr').textContent = wf[2] ? wf[2] + ' MHz' : '--';
+      $('wifiRetr').textContent = wf[3] || '--';
+      var cr = kv.CELL || '';
+      $('cellRaw').textContent = cr ? cr : '(读不到蜂窝信息)';
+
+      // 实时前台
+      $('curFocus').textContent = kv.FOC || '--';
+
+      // 电池快照 (黑匣子快档 JSONL · 唯一真源)
+      var snap = {};
+      var bl = bbTail.split('\n');
+      for (var bi = bl.length - 1; bi >= 0; bi--) {
+        var bo = null;
+        try { bo = JSON.parse(bl[bi]); } catch (e) { continue; }
+        if (bo && bo.tier === 'fast' && bo.batt) { snap = bo.batt; break; }
+      }
+      var nn = function (v) { return typeof v === 'number' && isFinite(v); };
+      $('sCap').textContent = nn(snap.cap) ? snap.cap + '%' : '--';
+      $('sTemp').textContent = nn(snap.tmp) ? (snap.tmp / 10).toFixed(1) + '°C' : '--';
+      $('sIbat').textContent = nn(snap.ibat) ? (Math.abs(snap.ibat) / 1000).toFixed(0) + ' mA' : '--';
+      $('sVbat').textContent = nn(snap.vbat) ? (snap.vbat / 1e6).toFixed(2) + ' V' : '--';
+      $('sCtype').textContent = snap.ctype || '--';
+      $('sFcc').textContent = nn(snap.fcc) ? (snap.fcc / 1e6).toFixed(2) + ' A' : '--';
+      $('sCcl').textContent = nn(snap.ccl) ? snap.ccl : '--';
+      $('sUv').textContent = nn(snap.uvbus) ? (snap.uvbus / 1e6).toFixed(2) + ' V' : '--';
+      $('sUi').textContent = nn(snap.iusb) ? (Math.abs(snap.iusb) / 1000).toFixed(0) + ' mA' : '--';
+      $('sUt').textContent = snap.utype || '--';
+      $('sRt').textContent = snap.rt || '--';
+      $('sFcm').textContent = nn(snap.fcm) ? snap.fcm : '--';
+
+      // 告警
+      var cfg = {};
+      (kv.CFG || '').split(';').forEach(function (pair) {
+        var i = pair.indexOf('=');
+        if (i > 0) cfg[pair.slice(0, i)] = pair.slice(i + 1);
+      });
+      $('alertStat').textContent = '当前阈值: 放电≤' + (cfg.BELOW || '关') + '% · 充电≥' + (cfg.ABOVE || '关') + '% · 模式: ' + (cfg.MODE || 'gentle') + ' · 锁存: ' + (kv.LATCH || '--');
+      if ($('belowIn').value === '' && cfg.BELOW) $('belowIn').value = cfg.BELOW;
+      if ($('aboveIn').value === '' && cfg.ABOVE) $('aboveIn').value = cfg.ABOVE;
+      if (cfg.MODE) {
+        var rEl = document.querySelector('input[name=amode][value="' + cfg.MODE + '"]');
+        if (rEl) rEl.checked = true;
+      }
+
+      renderBbRows(bbTail);
+      renderHistory(bbTail);
+      renderEvents(bbTail);
+    }).catch(function (e) { if (!NO_BRIDGE) $('bbRun').textContent = '执行失败: ' + e.message; });
+  }
+
+  function fillBbConf(bbc) {
+    var mods = (bbc.BB_MODS || '').split(',');
+    var evs = (bbc.BB_EVENTS || '').split(',');
+    document.querySelectorAll('#modChips input').forEach(function (cb) {
+      var m = cb.getAttribute('data-mod');
+      cb.checked = (m === 'light') ? bbc.BB_LIGHT === '1' : mods.indexOf(m) >= 0;
+      cb.parentNode.classList.toggle('on', cb.checked);
+    });
+    document.querySelectorAll('#evChips input').forEach(function (cb) {
+      var m = cb.getAttribute('data-ev');
+      cb.checked = evs.indexOf(m) >= 0;
+      cb.parentNode.classList.toggle('on', cb.checked);
+    });
+    $('bbFastIn').value = bbc.BB_FAST || 5;
+    $('bbMedIn').value = bbc.BB_MED || 30;
+    $('bbMbIn').value = bbc.BB_MB || 8;
+    $('bbKeepIn').value = bbc.BB_KEEP || 3;
+  }
+
+  function renderBbRows(tail) {
+    var html = '';
+    var rows = tail.split('\n');
+    for (var i = 0; i < rows.length; i++) {
+      var ln = rows[i];
+      if (!ln) continue;
+      var o = null;
+      try { o = JSON.parse(ln); } catch (e) { o = null; }
+      var t = o && o.dt ? esc(String(o.dt).slice(11)) : '--:--:--';
+      var badge, cls;
+      if (!o) { badge = '?'; cls = 'jb-ev'; }
+      else if (o.ev) { badge = 'ev'; cls = 'jb-ev'; }
+      else if (o.tier === 'med') { badge = 'med'; cls = 'jb-med'; }
+      else { badge = 'fast'; cls = 'jb-fast'; }
+      var sum = o ? esc(summarize(o)) : esc(ln.slice(0, 80));
+      html += '<details class="jrow"><summary><span class="jt">' + t + '</span><span class="jb ' + cls + '">' + badge + '</span><span class="js">' + sum + '</span></summary><pre>' + esc(ln) + '</pre></details>';
+    }
+    $('bbRows').innerHTML = html || '<div class="meta">(暂无 JSONL)</div>';
+  }
+
+  function summarize(o) {
+    if (o.ev) return String(o.ev) + (o.tag ? ' ' + o.tag : '') + (o.pkg ? ' ' + o.pkg : '') + (o.ver ? ' v' + o.ver : '') + (o.mb != null ? ' ' + o.mb + 'MB' : '');
+    var p = [];
+    if (o.cpu && o.cpu.pct != null) p.push('cpu ' + o.cpu.pct + '%');
+    if (o.mem && o.mem.avail_mb != null) p.push('mem ' + o.mem.avail_mb + 'MB');
+    if (o.gpu && o.gpu.busy != null) p.push('gpu ' + o.gpu.busy + '%');
+    if (o.batt && o.batt.cap != null) p.push('batt ' + o.batt.cap + '%');
+    if (o.therm && o.therm.cpu != null) p.push('cpu ' + o.therm.cpu + '°');
+    if (o.wake) p.push(o.wake);
+    if (o.rot != null) p.push('rot ' + o.rot);
+    if (o.wifi && o.wifi.rssi != null) p.push('wifi ' + o.wifi.rssi + 'dBm');
+    if (typeof o.cell === 'string') p.push('cell');
+    if (o.light != null) p.push('lux ' + o.light);
+    if (o.focus) p.push('focus ' + o.focus);
+    return p.join(' · ');
+  }
+
+  function renderHistory(tail) {
+    var cpu = [], gpu = [], cap = [], ibat = [], rssi = [];
+    var rows = tail.split('\n');
+    for (var i = 0; i < rows.length; i++) {
+      var o = null;
+      try { o = JSON.parse(rows[i]); } catch (e) { continue; }
+      if (!o) continue;
+      if (o.tier === 'fast') {
+        if (o.cpu && o.cpu.pct != null) cpu.push(o.cpu.pct);
+        if (o.gpu && o.gpu.busy != null) gpu.push(o.gpu.busy);
+        if (o.batt && o.batt.cap != null) cap.push(o.batt.cap);
+        if (o.batt && o.batt.ibat != null) ibat.push(o.batt.ibat / 1000);
+      }
+      if (o.tier === 'med' && o.wifi && o.wifi.rssi != null) rssi.push(o.wifi.rssi);
+    }
+    spark('sparkCpu', cpu.slice(-60), '#ef4444');
+    spark('sparkGpu', gpu.slice(-60), '#4ade80');
+    spark('sparkCap', cap.slice(-60), '#f97316');
+    spark('sparkIbat', ibat.slice(-60), '#22d3ee');
+    spark('sparkRssi', rssi.slice(-40), '#eab308');
+  }
+
+  function renderEvents(tail) {
+    var rows = tail.split('\n');
+    var html = '';
+    var n = 0;
+    for (var i = rows.length - 1; i >= 0 && n < 15; i--) {
+      var o = null;
+      try { o = JSON.parse(rows[i]); } catch (e) { continue; }
+      if (!o || !o.ev) continue;
+      var detail = o.pkg ? ('→ ' + o.pkg + (o.prev ? ' (from ' + o.prev + ')' : ''))
+        : o.tag ? (o.tag + ' · ' + (o.type || '') + ' · ' + (o.size || 0) + 'B')
+        : o.ver ? ('v' + o.ver + ' · up ' + o.up + 's')
+        : o.mb != null ? (o.mb + 'MB 轮转') : '';
+      html += '<div class="evrow"><span class="jt">' + esc(String(o.dt || '').slice(11)) + '</span><span class="ev-k">' + esc(o.ev) + '</span><span class="ev-v">' + esc(detail) + '</span></div>';
+      n++;
+    }
+    $('evList').innerHTML = html || '<div class="meta">(暂无事件)</div>';
+  }
+
+  /* ---- 按钮 ---- */
+  $('recSw').addEventListener('change', function () {
+    if (!$('recSw').checked) {
+      kexec('touch ' + MOD + '/stop').then(function () { toast('已停止记录'); setTimeout(refresh, 800); });
+    } else {
+      var S = MOD + '/service.sh';
+      var cmd = 'rm -f ' + MOD + '/stop; sleep 6; if ! pgrep -f \'[c]harge_logger/service.sh\' >/dev/null 2>&1; then ' +
+        'if command -v setsid >/dev/null 2>&1; then setsid sh ' + S + ' </dev/null >/dev/null 2>&1 & ' +
+        'else nohup sh ' + S + ' </dev/null >/dev/null 2>&1 & fi; fi';
+      kexec(cmd).then(function () { toast('已开始记录'); setTimeout(refresh, 8000); });
+    }
+  });
+  $('saveAlertBtn').addEventListener('click', function () {
+    var b = $('belowIn').value === '' ? '' : parseInt($('belowIn').value, 10);
+    var a = $('aboveIn').value === '' ? '' : parseInt($('aboveIn').value, 10);
+    if (b !== '' && (b < 0 || b > 100)) { $('alertMsg').textContent = '放电阈值无效(0-100)'; return; }
+    if (a !== '' && (a < 0 || a > 100)) { $('alertMsg').textContent = '充电阈值无效(0-100)'; return; }
+    var modeEl = document.querySelector('input[name=amode]:checked');
+    var mode = modeEl ? modeEl.value : 'gentle';
+    var cmd = "printf 'BELOW=%s\\nABOVE=%s\\nMODE=%s\\n' " + (b === '' ? "''" : b) + ' ' + (a === '' ? "''" : a) + ' ' + mode +
+      ' > ' + MOD + '/alert.conf && rm -f ' + MOD + '/.latched_below ' + MOD + '/.latched_above';
+    kexec(cmd).then(function (r) {
+      $('alertMsg').textContent = r.errno === 0 ? '已保存阈值并重置锁存' : '保存失败: ' + (r.stderr || r.errno);
+      toast(r.errno === 0 ? '阈值已保存' : '保存失败');
+      setTimeout(refresh, 800);
+    });
+  });
+  $('resetLatchBtn').addEventListener('click', function () {
+    kexec('rm -f ' + MOD + '/.latched_below ' + MOD + '/.latched_above').then(function () {
+      $('alertMsg').textContent = '锁存已重置, 越限会再次提醒';
+      setTimeout(refresh, 800);
+    });
+  });
+  $('testAlertBtn').addEventListener('click', function () {
+    $('alertMsg').textContent = '自测中(会响/弹通知/振动)…';
+    kexec('sh ' + MOD + '/service.sh --test-alert').then(function (r) {
+      $('alertMsg').textContent = '自测: ' + ((r.stdout || '') + ' ' + (r.stderr || '')).trim();
+      toast('自测已执行');
+    });
+  });
+  $('clearLogBtn').addEventListener('click', function () {
+    if (!confirm('确定清空电池日志 charge_logger.log？此操作不可恢复。')) return;
+    kexec(': > ' + LOGF).then(function () { toast('电池日志已清空'); setTimeout(refresh, 800); });
+  });
+
+  document.querySelectorAll('#modChips input, #evChips input').forEach(function (cb) {
+    cb.addEventListener('change', function () { cb.parentNode.classList.toggle('on', cb.checked); });
+  });
+  $('selAllBtn').addEventListener('click', function () {
+    var cbs = document.querySelectorAll('#modChips input, #evChips input');
+    var allOn = true;
+    cbs.forEach(function (cb) { if (!cb.checked) allOn = false; });
+    cbs.forEach(function (cb) { cb.checked = !allOn; cb.parentNode.classList.toggle('on', cb.checked); });
+    toast(allOn ? '已全不选' : '已全选');
+  });
+  $('reloadBbBtn').addEventListener('click', function () {
+    kexec("tr '\\n' ';' < " + MOD + '/blackbox.conf').then(function (r) {
+      var bbc = {};
+      (r.stdout || '').split(';').forEach(function (pair) {
+        var i = pair.indexOf('=');
+        if (i > 0) bbc[pair.slice(0, i)] = pair.slice(i + 1);
+      });
+      fillBbConf(bbc);
+      $('bbMsg').textContent = '配置已从磁盘重载';
+    });
+  });
+  $('saveBbBtn').addEventListener('click', function () {
+    var mods = [];
+    var light = '0';
+    document.querySelectorAll('#modChips input').forEach(function (cb) {
+      if (cb.getAttribute('data-mod') === 'light') { if (cb.checked) light = '1'; }
+      else if (cb.checked) mods.push(cb.getAttribute('data-mod'));
+    });
+    var evs = [];
+    document.querySelectorAll('#evChips input').forEach(function (cb) { if (cb.checked) evs.push(cb.getAttribute('data-ev')); });
+    var f = parseInt($('bbFastIn').value, 10); var m = parseInt($('bbMedIn').value, 10);
+    var mb = parseInt($('bbMbIn').value, 10); var kp = parseInt($('bbKeepIn').value, 10);
+    if (!(f >= 1 && f <= 3600) || !(m >= 5 && m <= 3600) || !(mb >= 1 && mb <= 256) || !(kp >= 1 && kp <= 10)) {
+      $('bbMsg').textContent = '间隔/轮转数值无效'; return;
+    }
+    var C = MOD + '/blackbox.conf';
+    var cmd = "sed -i 's/^BB=.*/BB=1/; s/^BB_FAST=.*/BB_FAST=" + f + "/; s/^BB_MED=.*/BB_MED=" + m + "/; s/^BB_MODS=.*/BB_MODS=" + mods.join(',') + "/; s/^BB_EVENTS=.*/BB_EVENTS=" + evs.join(',') + "/; s/^BB_MB=.*/BB_MB=" + mb + "/; s/^BB_KEEP=.*/BB_KEEP=" + kp + "/; s/^BB_LIGHT=.*/BB_LIGHT=" + light + "/' " + C;
+    kexec(cmd).then(function (r) {
+      $('bbMsg').textContent = r.errno === 0 ? '配置已保存, 下一个采样 tick 生效' : '保存失败: ' + (r.stderr || r.errno);
+      toast(r.errno === 0 ? '黑匣子配置已保存' : '保存失败');
+      setTimeout(refresh, 1200);
+    });
+  });
+  $('clearBbBtn').addEventListener('click', function () {
+    if (!confirm('确定清空 blackbox.jsonl？轮转份数(.1~.3)保留。')) return;
+    kexec(': > ' + BBF).then(function () { toast('JSONL 已清空'); setTimeout(refresh, 800); });
+  });
+
+  document.addEventListener('pointerdown', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('button') : null;
+    if (b) { b.classList.add('pressed'); setTimeout(function () { b.classList.remove('pressed'); }, 160); }
+  }, true);
+
+  var htmlEl = document.documentElement;
+  var themeBtn = $('themeBtn');
+  function curTheme() { return htmlEl.classList.contains('light') ? 'light' : 'dark'; }
+  function setTheme(t) {
+    htmlEl.classList.toggle('light', t === 'light');
+    htmlEl.classList.toggle('dark', t === 'dark');
+    try { localStorage.setItem('uiTheme', t); } catch (e) {}
+  }
+  themeBtn.addEventListener('click', function (e) {
+    var next = curTheme() === 'light' ? 'dark' : 'light';
+    var rect = themeBtn.getBoundingClientRect();
+    var x = (e && e.clientX) ? e.clientX : (rect.left + rect.width / 2);
+    var y = (e && e.clientY) ? e.clientY : (rect.top + rect.height / 2);
+    if (!document.startViewTransition) { setTheme(next); return; }
+    var r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    htmlEl.style.setProperty('--tx', x + 'px');
+    htmlEl.style.setProperty('--ty', y + 'px');
+    htmlEl.style.setProperty('--tr', r + 'px');
+    htmlEl.classList.add('revealing');
+    var vt = document.startViewTransition(function () { setTheme(next); });
+    vt.finished.finally(function () { htmlEl.classList.remove('revealing'); });
+  });
+  (function () {
+    var saved = null;
+    try { saved = localStorage.getItem('uiTheme'); } catch (e) {}
+    if (!saved) saved = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+    setTheme(saved);
+  })();
+
+  if (NO_BRIDGE) {
+    $('bridgeWarn').hidden = false;
+  }
+  refresh();
+  loadIdentity();
+  setInterval(refresh, 10000);
+})();
+</script>
+</body>
+</html>

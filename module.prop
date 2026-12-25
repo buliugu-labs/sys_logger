@@ -1,0 +1,6 @@
+id=charge_logger
+name=sys_logger 系统黑匣子
+version=v1.0
+versionCode=1
+author=buliugu-labs × Qwen4-35B
+description=v1.0: 系统黑匣子独立成军(原 charge_logger 演进): blackbox.jsonl 双层遥测(快档 sysfs/proc: cpu/mem/zram/gpu/therm/batt, 中档 dumpsys: wake/rot/focus/wifi/cell/light) + 事件档(boot/前台切换/dropbox 崩溃·ANR); 手风琴 WebUI(记录开关/全选/火花线); v1.4 电池日志/告警原样保留; 双机兼容(无卡 cell=null); 署名 buliugu-labs × Qwen4-35B。
