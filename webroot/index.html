@@ -168,7 +168,9 @@ button,.chip,pre,input{border-radius:5px !important}
         <button id="reloadBbBtn">重载配置</button>
         <button id="clearBbBtn" class="danger">清空 JSONL</button>
         <button id="clearLogBtn">清空电池日志</button>
+        <button id="exportBtn">导出到下载目录</button>
       </div>
+      <div class="msg" id="exportMsg"></div>
       <div class="msg" id="bbMsg"></div>
       <div>
         <div class="meta" style="margin:0 0 6px">blackbox.jsonl 尾部（点行展开原始 JSON）</div>
@@ -345,7 +347,7 @@ button,.chip,pre,input{border-radius:5px !important}
         电池日志 /data/adb/charge_logger.log（1MB 轮转）<br>
         黑匣子 /data/adb/blackbox.jsonl（+ .1~.3 轮转）<br>
         配置 /data/adb/modules/charge_logger/{alert.conf, blackbox.conf}<br>
-        导出: adb pull /data/adb/blackbox.jsonl
+        导出: 模块内「导出到下载目录」一键 → /sdcard/Download/sys_logger_export/; 或 adb pull /data/adb/blackbox.jsonl
       </div>
       <div class="hint">快档纯 sysfs/proc 零 dumpsys；中档 dumpsys 系；事件档 boot/前台/dropbox。v1.4 告警与日志原样保留。</div>
     </div></div>
@@ -764,6 +766,26 @@ button,.chip,pre,input{border-radius:5px !important}
   $('clearLogBtn').addEventListener('click', function () {
     if (!confirm('确定清空电池日志 charge_logger.log？此操作不可恢复。')) return;
     kexec(': > ' + LOGF).then(function () { toast('电池日志已清空'); setTimeout(refresh, 800); });
+  });
+  $('exportBtn').addEventListener('click', function () {
+    $('exportMsg').textContent = '导出中…';
+    var cmd = 'D=/sdcard/Download/sys_logger_export/$(date +%Y%m%d-%H%M%S); mkdir -p "$D";' +
+      ' cp /data/adb/blackbox.jsonl "$D/blackbox.jsonl" 2>/dev/null;' +
+      ' for f in /data/adb/blackbox.jsonl.1 /data/adb/blackbox.jsonl.2 /data/adb/blackbox.jsonl.3; do [ -f "$f" ] && cp "$f" "$D/"; done;' +
+      ' cp /data/adb/charge_logger.log "$D/charge_logger.log" 2>/dev/null;' +
+      ' chmod 755 "$D"; chmod 644 "$D"/* 2>/dev/null;' +
+      ' echo EXPORT=$D; ls "$D" | wc -l; du -sk "$D" | cut -f1';
+    kexec(cmd).then(function (r) {
+      var lines = (r.stdout || '').trim().split('\n');
+      var m = (r.stdout || '').match(/EXPORT=(\S+)/);
+      if (m) {
+        $('exportMsg').textContent = '已导出到 ' + m[1] + ' · ' + (lines[1] || '?') + ' 个文件 · ' + (lines[2] || '?') + ' KB';
+        toast('日志已导出到下载目录');
+      } else {
+        $('exportMsg').textContent = '导出失败: ' + (r.stderr || r.errno);
+        toast('导出失败');
+      }
+    }).catch(function (e) { $('exportMsg').textContent = '导出失败: ' + e.message; });
   });
 
   document.querySelectorAll('#modChips input, #evChips input').forEach(function (cb) {
