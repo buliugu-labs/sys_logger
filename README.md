@@ -2,6 +2,8 @@
 
 KernelSU 模块 · Android 低层遥测黑匣子 · **署名: buliugu-labs × Qwen4-35B**
 
+> 📦 收录于 [rooted-modules](https://github.com/buliugu-labs/rooted-modules) —— Android root 模块合集索引
+
 由 `charge_logger`（v1.4 电池日志记录器）原地演进；因形态分岔较大，**版本号重置为 1.0 并独立成仓**；模块 ID 仍为 `charge_logger`（设备端路径兼容）。
 
 兄弟仓库: [kernelsu-battery-care](https://github.com/buliugu-labs/kernelsu-battery-care)（charge_power_limit / rogue_killer）。
